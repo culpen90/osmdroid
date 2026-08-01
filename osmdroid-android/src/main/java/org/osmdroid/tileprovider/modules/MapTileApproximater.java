@@ -245,7 +245,8 @@ public class MapTileApproximater extends MapTileModuleProviderBase {
      * Try to get a tile bitmap from the pool, otherwise allocate a new one
      */
     public static Bitmap getTileBitmap(final int pTileSizePx) {
-        final Bitmap bitmap = BitmapPool.getInstance().obtainSizedBitmapFromPool(pTileSizePx, pTileSizePx);
+        final Bitmap bitmap = BitmapPool.getInstance().obtainSizedBitmapFromPool(
+                pTileSizePx, pTileSizePx, Bitmap.Config.ARGB_8888);
         if (bitmap != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1) {
                 // without that, the retrieved bitmap forgets it allowed transparency

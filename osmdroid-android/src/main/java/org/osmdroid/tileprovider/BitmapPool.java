@@ -58,11 +58,30 @@ public class BitmapPool {
     }
 
     public void applyReusableOptions(final BitmapFactory.Options aBitmapOptions, final int width, final int height) {
+        final Bitmap.Config bitmapConfig = aBitmapOptions.inPreferredConfig != null
+                ? aBitmapOptions.inPreferredConfig : Bitmap.Config.ARGB_8888;
+        applyReusableOptions(aBitmapOptions, width, height, bitmapConfig);
+    }
+
+    /**
+     * Applies bitmap reuse options for a bitmap with the requested dimensions and configuration.
+     *
+     * @param aBitmapConfig a mutable bitmap configuration
+     * @throws IllegalArgumentException if the bitmap configuration is null or hardware-backed
+     * @since 6.1.21
+     */
+    public void applyReusableOptions(final BitmapFactory.Options aBitmapOptions, final int width,
+                                     final int height, final Bitmap.Config aBitmapConfig) {
+        // Avoid linking the API 26-only enum constant from this API 8-compatible class.
+        if (aBitmapConfig == null || "HARDWARE".equals(aBitmapConfig.name())) {
+            throw new IllegalArgumentException("Bitmap config must support mutable bitmaps");
+        }
+        aBitmapOptions.inPreferredConfig = aBitmapConfig;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
             // This could be optimized for KK and up, as from there on the only requirement is that
             // the reused bitmap's allocatedbytes are >= the size of new one. Since the pool is
             // almost only used for tiles of the same dimensions, the gains will probably be small.
-            aBitmapOptions.inBitmap = obtainSizedBitmapFromPool(width, height);
+            aBitmapOptions.inBitmap = obtainSizedBitmapFromPool(width, height, aBitmapConfig);
             aBitmapOptions.inSampleSize = 1;
             aBitmapOptions.inMutable = true;
         }
@@ -88,7 +107,25 @@ public class BitmapPool {
         }
     }
 
+    /**
+     * Obtains an {@link Bitmap.Config#ARGB_8888} bitmap with the requested dimensions.
+     */
     public Bitmap obtainSizedBitmapFromPool(final int aWidth, final int aHeight) {
+        return obtainSizedBitmapFromPool(aWidth, aHeight, Bitmap.Config.ARGB_8888);
+    }
+
+    /**
+     * Obtains a bitmap with the requested dimensions and configuration.
+     *
+     * @param aBitmapConfig the exact bitmap configuration to match
+     * @throws IllegalArgumentException if the bitmap configuration is null
+     * @since 6.1.21
+     */
+    public Bitmap obtainSizedBitmapFromPool(final int aWidth, final int aHeight,
+                                            final Bitmap.Config aBitmapConfig) {
+        if (aBitmapConfig == null) {
+            throw new IllegalArgumentException("Bitmap config must not be null");
+        }
         synchronized (mPool) {
             if (mPool.isEmpty()) {
                 return null;
@@ -96,8 +133,10 @@ public class BitmapPool {
                 for (final Bitmap bitmap : mPool) {
                     if (bitmap.isRecycled()) {
                         mPool.remove(bitmap);
-                        return obtainSizedBitmapFromPool(aWidth, aHeight); // recurse to prevent ConcurrentModificationException
-                    } else if (bitmap.getWidth() == aWidth && bitmap.getHeight() == aHeight) {
+                        return obtainSizedBitmapFromPool(
+                                aWidth, aHeight, aBitmapConfig); // recurse to prevent ConcurrentModificationException
+                    } else if (bitmap.getWidth() == aWidth && bitmap.getHeight() == aHeight
+                            && bitmap.getConfig() == aBitmapConfig) {
                         mPool.remove(bitmap);
                         return bitmap;
                     }

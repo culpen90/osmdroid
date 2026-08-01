@@ -30,6 +30,7 @@ public abstract class BitmapTileSourceBase implements ITileSource {
     protected final Random random = new Random();
 
     private final int mTileSizePixels;
+    private volatile Bitmap.Config mBitmapConfig = Bitmap.Config.ARGB_8888;
 
     //private final string mResourceId;
 
@@ -103,6 +104,36 @@ public abstract class BitmapTileSourceBase implements ITileSource {
         return mTileSizePixels;
     }
 
+    /**
+     * Gets the preferred configuration used to decode tile bitmaps.
+     *
+     * @return the bitmap configuration; defaults to {@link Bitmap.Config#ARGB_8888}
+     * @since 6.1.21
+     */
+    public Bitmap.Config getBitmapConfig() {
+        return mBitmapConfig;
+    }
+
+    /**
+     * Sets the preferred configuration used to decode tile bitmaps. Use
+     * {@link Bitmap.Config#RGB_565} only for fully opaque tile sources because it does not preserve
+     * alpha. This affects decoded bitmap memory, not the original encoded files in the disk cache.
+     * Set the configuration before loading tiles from this source. Changing a shared tile source,
+     * such as one from {@link TileSourceFactory}, affects all maps using that instance and only
+     * applies to future decodes. Android 4.0.3 file-path decoding retains the platform default to
+     * preserve its no-options compatibility workaround.
+     *
+     * @param aBitmapConfig {@link Bitmap.Config#ARGB_8888} or {@link Bitmap.Config#RGB_565}
+     * @throws IllegalArgumentException if the bitmap configuration is unsupported
+     * @since 6.1.21
+     */
+    public void setBitmapConfig(final Bitmap.Config aBitmapConfig) {
+        if (aBitmapConfig != Bitmap.Config.ARGB_8888 && aBitmapConfig != Bitmap.Config.RGB_565) {
+            throw new IllegalArgumentException("Only ARGB_8888 and RGB_565 bitmap configs are supported");
+        }
+        mBitmapConfig = aBitmapConfig;
+    }
+
     @Override
     public String toString() {
         return name();
@@ -123,15 +154,16 @@ public abstract class BitmapTileSourceBase implements ITileSource {
 
             // default implementation will load the file as a bitmap and create
             // a BitmapDrawable from it
-            BitmapFactory.Options bitmapOptions = new BitmapFactory.Options();
-            BitmapPool.getInstance().applyReusableOptions(
-                    bitmapOptions, realSize, realSize);
             final Bitmap bitmap;
             //fix for API 15 see https://github.com/osmdroid/osmdroid/issues/227
-            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.ICE_CREAM_SANDWICH_MR1)
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.ICE_CREAM_SANDWICH_MR1) {
                 bitmap = BitmapFactory.decodeFile(aFilePath);
-            else
+            } else {
+                final BitmapFactory.Options bitmapOptions = new BitmapFactory.Options();
+                BitmapPool.getInstance().applyReusableOptions(
+                        bitmapOptions, realSize, realSize, mBitmapConfig);
                 bitmap = BitmapFactory.decodeFile(aFilePath, bitmapOptions);
+            }
             if (bitmap != null) {
                 return new ReusableBitmapDrawable(bitmap);
             } else {
@@ -196,7 +228,7 @@ public abstract class BitmapTileSourceBase implements ITileSource {
             // a BitmapDrawable from it
             BitmapFactory.Options bitmapOptions = new BitmapFactory.Options();
             BitmapPool.getInstance().applyReusableOptions(
-                    bitmapOptions, realSize, realSize);
+                    bitmapOptions, realSize, realSize, mBitmapConfig);
             final Bitmap bitmap = BitmapFactory.decodeStream(aFileInputStream, null, bitmapOptions);
             if (bitmap != null) {
                 return new ReusableBitmapDrawable(bitmap);
